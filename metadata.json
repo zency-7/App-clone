@@ -1,0 +1,6 @@
+{
+  "name": "DualVault",
+  "description": "Isolated multi-account Web Spaces with PIN vault lock, custom icon disguises, and home screen shortcut pinning.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

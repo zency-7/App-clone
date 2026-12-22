@@ -1,0 +1,143 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <application
+        android:name=".DualVaultApp"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.MyApplication"
+        android:usesCleartextTraffic="false">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:label="@string/app_name"
+            android:theme="@style/Theme.MyApplication"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- 12 Dedicated Isolated WebView Process Slots (API 28+ setDataDirectorySuffix) -->
+        <activity
+            android:name=".browser.SpaceSlot1Activity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize"
+            android:documentLaunchMode="intoExisting"
+            android:exported="false"
+            android:process=":space1"
+            android:taskAffinity="com.aistudio.dualvault.space1"
+            android:theme="@style/Theme.MyApplication"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".browser.SpaceSlot2Activity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize"
+            android:documentLaunchMode="intoExisting"
+            android:exported="false"
+            android:process=":space2"
+            android:taskAffinity="com.aistudio.dualvault.space2"
+            android:theme="@style/Theme.MyApplication"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".browser.SpaceSlot3Activity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize"
+            android:documentLaunchMode="intoExisting"
+            android:exported="false"
+            android:process=":space3"
+            android:taskAffinity="com.aistudio.dualvault.space3"
+            android:theme="@style/Theme.MyApplication"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".browser.SpaceSlot4Activity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize"
+            android:documentLaunchMode="intoExisting"
+            android:exported="false"
+            android:process=":space4"
+            android:taskAffinity="com.aistudio.dualvault.space4"
+            android:theme="@style/Theme.MyApplication"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".browser.SpaceSlot5Activity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize"
+            android:documentLaunchMode="intoExisting"
+            android:exported="false"
+            android:process=":space5"
+            android:taskAffinity="com.aistudio.dualvault.space5"
+            android:theme="@style/Theme.MyApplication"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".browser.SpaceSlot6Activity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize"
+            android:documentLaunchMode="intoExisting"
+            android:exported="false"
+            android:process=":space6"
+            android:taskAffinity="com.aistudio.dualvault.space6"
+            android:theme="@style/Theme.MyApplication"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".browser.SpaceSlot7Activity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize"
+            android:documentLaunchMode="intoExisting"
+            android:exported="false"
+            android:process=":space7"
+            android:taskAffinity="com.aistudio.dualvault.space7"
+            android:theme="@style/Theme.MyApplication"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".browser.SpaceSlot8Activity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize"
+            android:documentLaunchMode="intoExisting"
+            android:exported="false"
+            android:process=":space8"
+            android:taskAffinity="com.aistudio.dualvault.space8"
+            android:theme="@style/Theme.MyApplication"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".browser.SpaceSlot9Activity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize"
+            android:documentLaunchMode="intoExisting"
+            android:exported="false"
+            android:process=":space9"
+            android:taskAffinity="com.aistudio.dualvault.space9"
+            android:theme="@style/Theme.MyApplication"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".browser.SpaceSlot10Activity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize"
+            android:documentLaunchMode="intoExisting"
+            android:exported="false"
+            android:process=":space10"
+            android:taskAffinity="com.aistudio.dualvault.space10"
+            android:theme="@style/Theme.MyApplication"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".browser.SpaceSlot11Activity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize"
+            android:documentLaunchMode="intoExisting"
+            android:exported="false"
+            android:process=":space11"
+            android:taskAffinity="com.aistudio.dualvault.space11"
+            android:theme="@style/Theme.MyApplication"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".browser.SpaceSlot12Activity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize"
+            android:documentLaunchMode="intoExisting"
+            android:exported="false"
+            android:process=":space12"
+            android:taskAffinity="com.aistudio.dualvault.space12"
+            android:theme="@style/Theme.MyApplication"
+            android:windowSoftInputMode="adjustResize" />
+    </application>
+
+</manifest>
