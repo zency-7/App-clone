@@ -76,6 +76,7 @@ sealed interface VaultEvent {
     data class LaunchInstalledApp(val packageName: String, val workUserSerial: Long?) : VaultEvent
     data class PinShortcut(val space: ClonedSpace) : VaultEvent
     data object RequestWorkProfileProvision : VaultEvent
+    data object OpenSystemDualApps : VaultEvent
     data class OpenPlayStore(val packageName: String) : VaultEvent
 }
 
@@ -246,7 +247,6 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun onAppForegrounded() {
-        refreshInstalledApps()
         viewModelScope.launch {
             val settings = securityRepository.getSettings()
             if (!settings.pinEnabled) {
@@ -342,6 +342,12 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
     fun requestWorkProfileProvision() {
         viewModelScope.launch {
             _events.emit(VaultEvent.RequestWorkProfileProvision)
+        }
+    }
+
+    fun openSystemDualApps() {
+        viewModelScope.launch {
+            _events.emit(VaultEvent.OpenSystemDualApps)
         }
     }
 

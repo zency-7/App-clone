@@ -5,8 +5,10 @@ import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -125,6 +127,17 @@ class MainActivity : ComponentActivity() {
                     onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
                 }
 
+                val workProvisionLauncher = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.StartActivityForResult()
+                ) { result ->
+                    viewModel.refreshInstalledApps()
+                    if (result.resultCode == RESULT_OK) {
+                        viewModel.notifyMessage("Work Profile created! Refreshing cloned apps…")
+                    } else {
+                        viewModel.notifyMessage("Work Profile setup was cancelled or blocked by this phone. Try 'Dual Apps' settings.")
+                    }
+                }
+
                 // One-shot ViewModel events
                 LaunchedEffect(viewModel) {
                     viewModel.events.collect { event ->
@@ -152,9 +165,16 @@ class MainActivity : ComponentActivity() {
                             is VaultEvent.RequestWorkProfileProvision -> {
                                 val intent = InstalledAppsHelper.buildProvisionWorkProfileIntent(context)
                                 runCatching {
-                                    context.startActivity(intent)
+                                    workProvisionLauncher.launch(intent)
                                 }.onFailure {
-                                    snackbarHostState.showSnackbar("Work Profile provisioning is not available on this device.")
+                                    snackbarHostState.showSnackbar("Work Profile setup is not supported on this device. Opening Dual Apps settings instead.")
+                                    InstalledAppsHelper.openSystemDualAppsOrSettings(context)
+                                }
+                            }
+                            is VaultEvent.OpenSystemDualApps -> {
+                                val opened = InstalledAppsHelper.openSystemDualAppsOrSettings(context)
+                                if (!opened) {
+                                    snackbarHostState.showSnackbar("Open your phone Settings → Apps → Dual Apps / App Cloner.")
                                 }
                             }
                             is VaultEvent.OpenPlayStore -> {
@@ -344,6 +364,7 @@ private fun DualVaultShell(
                                 workProfileStatus = state.workProfileStatus,
                                 onRefresh = viewModel::refreshInstalledApps,
                                 onActivateWorkProfile = viewModel::requestWorkProfileProvision,
+                                onOpenSystemDualApps = viewModel::openSystemDualApps,
                                 onAddWorkClone = viewModel::openAddWorkCloneSheet,
                                 onCreateWebClone = viewModel::openCreateWebCloneFromApp,
                                 onAddVaultShortcut = viewModel::openAddVaultShortcutSheet,

@@ -77,6 +77,7 @@ fun PhoneAppsScreen(
     workProfileStatus: WorkProfileStatus,
     onRefresh: () -> Unit,
     onActivateWorkProfile: () -> Unit,
+    onOpenSystemDualApps: () -> Unit,
     onAddWorkClone: (InstalledAppInfo) -> Unit,
     onCreateWebClone: (InstalledAppInfo) -> Unit,
     onAddVaultShortcut: (InstalledAppInfo) -> Unit,
@@ -171,11 +172,12 @@ fun PhoneAppsScreen(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             // Work Profile Cloning Banner
-            item {
+            item(contentType = "banner") {
                 WorkProfileBanner(
                     status = workProfileStatus,
                     workCloneCount = workCloneCount,
-                    onActivate = onActivateWorkProfile
+                    onActivate = onActivateWorkProfile,
+                    onOpenSystemDualApps = onOpenSystemDualApps
                 )
             }
 
@@ -266,7 +268,8 @@ fun PhoneAppsScreen(
             } else {
                 items(
                     items = filteredApps,
-                    key = { "${it.packageName}_${it.isWorkProfileApp}_${it.workUserSerial ?: -1}" }
+                    key = { "${it.packageName}_${it.isWorkProfileApp}_${it.workUserSerial ?: -1}" },
+                    contentType = { "app_row" }
                 ) { app ->
                     InstalledAppRow(
                         app = app,
@@ -310,7 +313,8 @@ fun PhoneAppsScreen(
 private fun WorkProfileBanner(
     status: WorkProfileStatus,
     workCloneCount: Int,
-    onActivate: () -> Unit
+    onActivate: () -> Unit,
+    onOpenSystemDualApps: () -> Unit
 ) {
     val isActive = status == WorkProfileStatus.ACTIVE
     val accent = when (status) {
@@ -369,19 +373,45 @@ private fun WorkProfileBanner(
 
             if (status == WorkProfileStatus.AVAILABLE_TO_CREATE) {
                 Spacer(modifier = Modifier.height(12.dp))
-                Button(
-                    onClick = onActivate,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = accent,
-                        contentColor = MaterialTheme.colorScheme.onPrimary
-                    ),
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(
+                        onClick = onActivate,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = accent,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
+                        ),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("activate_work_profile_button")
+                    ) {
+                        Text("Create Work Profile", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    androidx.compose.material3.OutlinedButton(
+                        onClick = onOpenSystemDualApps,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .height(48.dp)
+                            .testTag("open_dual_apps_button")
+                    ) {
+                        Text("Dual Apps")
+                    }
+                }
+            } else if (status == WorkProfileStatus.UNAVAILABLE) {
+                Spacer(modifier = Modifier.height(12.dp))
+                androidx.compose.material3.OutlinedButton(
+                    onClick = onOpenSystemDualApps,
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp)
-                        .testTag("activate_work_profile_button")
+                        .testTag("open_dual_apps_button")
                 ) {
-                    Text("Create Work Profile")
+                    Text("Open Phone Dual Apps Settings")
                 }
             }
         }

@@ -45,58 +45,63 @@ fun SpaceIconBadge(
     workUserSerial: Long? = null
 ) {
     val context = LocalContext.current
-    val shape = RoundedCornerShape(cornerRadius)
-    val shouldUseRealAppIcon = !packageName.isNullOrBlank() &&
-        customIconPath.isNullOrEmpty() &&
-        iconKey == "app_real"
+    val shape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
+    val bgBrush = remember(accentColor) {
+        Brush.linearGradient(
+            colors = listOf(
+                accentColor.copy(alpha = 0.20f),
+                accentColor.copy(alpha = 0.06f)
+            )
+        )
+    }
 
+    val hasCustomPhoto = !customIconPath.isNullOrEmpty()
+    val shouldUseRealAppIcon = !hasCustomPhoto && !packageName.isNullOrBlank() && iconKey == "app_real"
+
+    // Immediate memory-cache hit prevents pop-in and lag while scrolling
     var appBitmap by remember(packageName, workUserSerial, shouldUseRealAppIcon) {
-        mutableStateOf<Bitmap?>(null)
+        mutableStateOf<Bitmap?>(
+            if (shouldUseRealAppIcon && packageName != null) {
+                InstalledAppsHelper.getCachedAppIcon(packageName, workUserSerial)
+            } else {
+                null
+            }
+        )
     }
 
     LaunchedEffect(packageName, workUserSerial, shouldUseRealAppIcon) {
-        if (shouldUseRealAppIcon && packageName != null) {
+        if (shouldUseRealAppIcon && packageName != null && appBitmap == null) {
             appBitmap = withContext(Dispatchers.IO) {
-                InstalledAppsHelper.loadAppIconDrawable(context, packageName, workUserSerial)
-                    ?.let { InstalledAppsHelper.drawableToBitmap(it, 144) }
+                InstalledAppsHelper.loadAndCacheAppIcon(context, packageName, workUserSerial, 96)
             }
         }
     }
+
+    val imageBitmap = remember(appBitmap) { appBitmap?.asImageBitmap() }
 
     Box(
         modifier = modifier
             .size(size)
             .clip(shape)
-            .background(
-                Brush.linearGradient(
-                    colors = listOf(
-                        accentColor.copy(alpha = 0.20f),
-                        accentColor.copy(alpha = 0.06f)
-                    )
-                )
-            )
+            .background(bgBrush)
             .border(1.dp, accentColor.copy(alpha = 0.42f), shape),
         contentAlignment = Alignment.Center
     ) {
         when {
-            !customIconPath.isNullOrEmpty() && File(customIconPath).exists() -> {
+            hasCustomPhoto -> {
                 AsyncImage(
-                    model = File(customIconPath),
+                    model = remember(customIconPath) { File(customIconPath!!) },
                     contentDescription = contentDescription,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .clip(shape)
+                    modifier = Modifier.fillMaxSize()
                 )
             }
-            appBitmap != null -> {
+            imageBitmap != null -> {
                 Image(
-                    bitmap = appBitmap!!.asImageBitmap(),
+                    bitmap = imageBitmap,
                     contentDescription = contentDescription,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .clip(shape)
+                    modifier = Modifier.fillMaxSize()
                 )
             }
             else -> {

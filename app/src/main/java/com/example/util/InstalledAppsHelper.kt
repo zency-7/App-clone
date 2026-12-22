@@ -14,6 +14,8 @@ import android.net.Uri
 import android.os.Build
 import android.os.UserHandle
 import android.os.UserManager
+import android.provider.Settings
+import android.util.LruCache
 import com.example.data.SpaceCatalog
 import com.example.data.SpaceTemplate
 import com.example.work.VaultDeviceAdminReceiver
@@ -34,6 +36,11 @@ data class InstalledAppInfo(
 )
 
 object InstalledAppsHelper {
+
+    // Fast in-memory icon cache so scrolling Phone Apps & Spaces stays at 60/120fps
+    private val iconCache = object : LruCache<String, Bitmap>(16 * 1024) {
+        override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount / 1024
+    }
 
     private val packageTemplateMap: Map<String, String> = mapOf(
         "com.whatsapp" to "whatsapp_web",
@@ -58,6 +65,28 @@ object InstalledAppsHelper {
     fun matchWebTemplateForPackage(packageName: String): SpaceTemplate? {
         val key = packageTemplateMap[packageName] ?: return null
         return SpaceCatalog.templates.firstOrNull { it.key == key }
+    }
+
+    private fun cacheKey(packageName: String, workUserSerial: Long?): String {
+        return "${packageName}_${workUserSerial ?: -1L}"
+    }
+
+    fun getCachedAppIcon(packageName: String, workUserSerial: Long? = null): Bitmap? {
+        return iconCache.get(cacheKey(packageName, workUserSerial))
+    }
+
+    fun loadAndCacheAppIcon(
+        context: Context,
+        packageName: String,
+        workUserSerial: Long? = null,
+        sizePx: Int = 96
+    ): Bitmap? {
+        val key = cacheKey(packageName, workUserSerial)
+        iconCache.get(key)?.let { return it }
+        val drawable = loadAppIconDrawable(context, packageName, workUserSerial) ?: return null
+        val bitmap = drawableToBitmap(drawable, sizePx)
+        iconCache.put(key, bitmap)
+        return bitmap
     }
 
     fun getWorkProfileStatus(context: Context): WorkProfileStatus {
@@ -98,7 +127,42 @@ object InstalledAppsHelper {
     ): Intent {
         return Intent(DevicePolicyManager.ACTION_PROVISION_MANAGED_PROFILE).apply {
             putExtra(DevicePolicyManager.EXTRA_PROVISIONING_DEVICE_ADMIN_COMPONENT_NAME, component)
+            putExtra(DevicePolicyManager.EXTRA_PROVISIONING_SKIP_ENCRYPTION, true)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                putExtra(DevicePolicyManager.EXTRA_PROVISIONING_LEAVE_ALL_SYSTEM_APPS_ENABLED, true)
+            }
         }
+    }
+
+    fun openSystemDualAppsOrSettings(context: Context): Boolean {
+        val candidates = listOf(
+            // Xiaomi / POCO / Redmi Dual Apps
+            Intent().setClassName("com.miui.securitycore", "com.miui.securityspace.ui.activity.XSpaceSettingActivity"),
+            Intent("miui.intent.action.APP_XSPACE"),
+            // Samsung Dual Messenger
+            Intent().setClassName("com.samsung.android.da.daagent", "com.samsung.android.da.daagent.ui.MainActivity"),
+            // OnePlus / OPPO / Realme App Cloner
+            Intent().setClassName("com.oplus.multiapp", "com.oplus.multiapp.ui.MultiAppMainActivity"),
+            Intent().setClassName("com.coloros.oppomultiapp", "com.coloros.oppomultiapp.ui.MultiAppMainActivity"),
+            // Vivo App Clone
+            Intent().setClassName("com.vivo.appclone", "com.vivo.appclone.ui.AppCloneMainActivity"),
+            // Fallback to Android Settings -> Apps
+            Intent(Settings.ACTION_APPLICATION_SETTINGS),
+            Intent(Settings.ACTION_SETTINGS)
+        )
+        for (intent in candidates) {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            val ok = runCatching {
+                if (intent.resolveActivity(context.packageManager) != null) {
+                    context.startActivity(intent)
+                    true
+                } else {
+                    false
+                }
+            }.getOrDefault(false)
+            if (ok) return true
+        }
+        return false
     }
 
     fun loadInstalledApps(context: Context): List<InstalledAppInfo> {
@@ -194,9 +258,11 @@ object InstalledAppsHelper {
         return runCatching { context.packageManager.getApplicationIcon(packageName) }.getOrNull()
     }
 
-    fun drawableToBitmap(drawable: Drawable, sizePx: Int = 144): Bitmap {
+    fun drawableToBitmap(drawable: Drawable, sizePx: Int = 96): Bitmap {
         if (drawable is BitmapDrawable && drawable.bitmap != null) {
-            return Bitmap.createScaledBitmap(drawable.bitmap, sizePx, sizePx, true)
+            val src = drawable.bitmap
+            return if (src.width == sizePx && src.height == sizePx) src
+            else Bitmap.createScaledBitmap(src, sizePx, sizePx, true)
         }
         val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
