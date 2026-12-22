@@ -14,11 +14,11 @@ class ClonedSpaceRepository(
     suspend fun getById(id: Long): ClonedSpace? = dao.getById(id)
 
     suspend fun findNextAvailableSlot(): Int? {
-        val used = dao.getUsedSlotIndices().toSet()
+        val used = dao.getUsedWebSlotIndices().toSet()
         return (1..MAX_SLOTS).firstOrNull { it !in used }
     }
 
-    suspend fun createSpace(
+    suspend fun createWebSpace(
         name: String,
         url: String,
         templateKey: String?,
@@ -36,10 +36,11 @@ class ClonedSpaceRepository(
         val normalizedUrl = normalizeAndValidateUrl(url)
             ?: return Result.failure(IllegalArgumentException("Enter a valid https:// or domain URL."))
         val freeSlot = findNextAvailableSlot()
-            ?: return Result.failure(IllegalStateException("All 12 isolated slots are in use. Delete a space to free a slot."))
+            ?: return Result.failure(IllegalStateException("All 12 isolated web slots are in use. Delete a web clone to free a slot."))
 
         val entity = ClonedSpace(
             slotIndex = freeSlot,
+            spaceType = SpaceType.WEB_CLONE,
             name = cleanedName,
             url = normalizedUrl,
             templateKey = templateKey,
@@ -54,20 +55,57 @@ class ClonedSpaceRepository(
         return Result.success(entity.copy(id = id))
     }
 
+    suspend fun createAppSpace(
+        name: String,
+        packageName: String,
+        isWorkClone: Boolean,
+        workUserSerial: Long?,
+        category: String = SpaceCategory.CUSTOM.label,
+        disguiseIconKey: String = "shield",
+        customIconPath: String? = null,
+        accentHex: Long = if (isWorkClone) 0xFF34D399 else 0xFF60A5FA,
+        isLocked: Boolean = false
+    ): Result<ClonedSpace> {
+        val cleanedName = name.trim().take(30)
+        if (cleanedName.isEmpty()) {
+            return Result.failure(IllegalArgumentException("Enter a display label."))
+        }
+        val entity = ClonedSpace(
+            slotIndex = 0,
+            spaceType = if (isWorkClone) SpaceType.WORK_CLONE else SpaceType.VAULT_SHORTCUT,
+            packageName = packageName,
+            workUserSerial = if (isWorkClone) workUserSerial else null,
+            name = cleanedName,
+            url = "",
+            category = category,
+            disguiseIconKey = disguiseIconKey,
+            customIconPath = customIconPath,
+            accentHex = accentHex,
+            isDesktopMode = false,
+            isLocked = isLocked
+        )
+        val id = dao.insert(entity)
+        return Result.success(entity.copy(id = id))
+    }
+
     suspend fun updateSpace(updated: ClonedSpace): Result<ClonedSpace> {
         val cleanedName = updated.name.trim().take(30)
         if (cleanedName.isEmpty()) {
             return Result.failure(IllegalArgumentException("Enter a display label."))
         }
-        val normalizedUrl = normalizeAndValidateUrl(updated.url)
-            ?: return Result.failure(IllegalArgumentException("Enter a valid https:// or domain URL."))
+        val finalUrl = if (updated.spaceType == SpaceType.WEB_CLONE) {
+            normalizeAndValidateUrl(updated.url)
+                ?: return Result.failure(IllegalArgumentException("Enter a valid https:// or domain URL."))
+        } else {
+            updated.url
+        }
 
         val previous = dao.getById(updated.id)
         if (previous != null && previous.customIconPath != null && previous.customIconPath != updated.customIconPath) {
             deleteIconFileSafely(previous.customIconPath)
         }
 
-        val finalSpace = updated.copy(name = cleanedName, url = normalizedUrl)
+        val finalSpace = updated.copy(name = cleanedName, url = finalUrl)
         dao.update(finalSpace)
         return Result.success(finalSpace)
     }

@@ -79,6 +79,7 @@ import com.example.R
 import com.example.data.ClonedSpace
 import com.example.data.SpaceCatalog
 import com.example.data.SpaceTemplate
+import com.example.data.SpaceType
 import com.example.ui.SpaceFilter
 import com.example.ui.VaultUiState
 import com.example.ui.components.SpaceIconBadge
@@ -98,7 +99,8 @@ fun SpacesScreen(
     onClearSession: (ClonedSpace) -> Unit,
     onDeleteSpace: (ClonedSpace) -> Unit,
     onQuickTemplate: (SpaceTemplate) -> Unit,
-    onCreateCustom: () -> Unit
+    onCreateCustom: () -> Unit,
+    onBrowsePhoneApps: () -> Unit
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
         // Top Vault Header Bar
@@ -138,7 +140,7 @@ fun SpacesScreen(
                         color = MaterialTheme.colorScheme.onBackground
                     )
                     Text(
-                        text = "${state.spaces.size} / ${state.maxSlots} isolated",
+                        text = "${state.webCloneCount}/${state.maxSlots} web • ${state.workCloneCount} work",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -239,8 +241,9 @@ fun SpacesScreen(
                 // Hero Status Banner
                 item(span = { GridItemSpan(gridColumns) }) {
                     VaultStatusHeroCard(
-                        usedSlots = state.spaces.size,
+                        usedSlots = state.webCloneCount,
                         maxSlots = state.maxSlots,
+                        workCount = state.workCloneCount,
                         pinArmed = state.security.pinEnabled,
                         lockedSpacesCount = state.spaces.count { it.isLocked }
                     )
@@ -274,7 +277,8 @@ fun SpacesScreen(
                     item(span = { GridItemSpan(gridColumns) }) {
                         EmptyVaultPanel(
                             onQuickTemplate = onQuickTemplate,
-                            onCreateCustom = onCreateCustom
+                            onCreateCustom = onCreateCustom,
+                            onBrowsePhoneApps = onBrowsePhoneApps
                         )
                     }
                 } else if (state.filteredSpaces.isEmpty()) {
@@ -320,6 +324,7 @@ fun SpacesScreen(
 private fun VaultStatusHeroCard(
     usedSlots: Int,
     maxSlots: Int,
+    workCount: Int,
     pinArmed: Boolean,
     lockedSpacesCount: Int
 ) {
@@ -410,7 +415,7 @@ private fun VaultStatusHeroCard(
 
             Column {
                 Text(
-                    text = "$usedSlots / $maxSlots Isolated Slots",
+                    text = if (workCount > 0) "$usedSlots/$maxSlots Web • $workCount Work" else "$usedSlots / $maxSlots Web Slots",
                     style = MaterialTheme.typography.headlineMedium,
                     color = MaterialTheme.colorScheme.onBackground
                 )
@@ -441,7 +446,8 @@ private fun VaultStatusHeroCard(
 @Composable
 private fun EmptyVaultPanel(
     onQuickTemplate: (SpaceTemplate) -> Unit,
-    onCreateCustom: () -> Unit
+    onCreateCustom: () -> Unit,
+    onBrowsePhoneApps: () -> Unit
 ) {
     Surface(
         shape = RoundedCornerShape(24.dp),
@@ -531,6 +537,27 @@ private fun EmptyVaultPanel(
             }
 
             Spacer(modifier = Modifier.height(14.dp))
+            Button(
+                onClick = onBrowsePhoneApps,
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("empty_browse_phone_apps_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Add,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Clone Installed Phone Apps")
+            }
+            Spacer(modifier = Modifier.height(8.dp))
             OutlinedButton(
                 onClick = onCreateCustom,
                 shape = RoundedCornerShape(14.dp),
@@ -539,12 +566,6 @@ private fun EmptyVaultPanel(
                     .height(48.dp)
                     .testTag("empty_custom_url_button")
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Add,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
                 Text("Add Custom Website URL")
             }
         }
@@ -659,7 +680,9 @@ private fun SpaceGridCard(
                         accentColor = accent,
                         contentDescription = space.name,
                         size = 50.dp,
-                        cornerRadius = 14.dp
+                        cornerRadius = 14.dp,
+                        packageName = space.packageName,
+                        workUserSerial = space.workUserSerial
                     )
 
                     Box {
@@ -733,8 +756,13 @@ private fun SpaceGridCard(
                         shape = RoundedCornerShape(6.dp),
                         color = accent.copy(alpha = 0.16f)
                     ) {
+                        val badgeLabel = when (space.spaceType) {
+                            SpaceType.WORK_CLONE -> "WORK"
+                            SpaceType.VAULT_SHORTCUT -> "VAULT"
+                            else -> "S${space.slotIndex}"
+                        }
                         Text(
-                            text = "S${space.slotIndex}",
+                            text = badgeLabel,
                             style = MaterialTheme.typography.labelSmall,
                             color = accent,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
@@ -812,7 +840,9 @@ private fun SpaceListRow(
                 accentColor = accent,
                 contentDescription = space.name,
                 size = 48.dp,
-                cornerRadius = 14.dp
+                cornerRadius = 14.dp,
+                packageName = space.packageName,
+                workUserSerial = space.workUserSerial
             )
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
@@ -846,7 +876,11 @@ private fun SpaceListRow(
                 }
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = space.url.removePrefix("https://"),
+                    text = when (space.spaceType) {
+                        SpaceType.WEB_CLONE -> space.url.removePrefix("https://")
+                        SpaceType.WORK_CLONE -> "Work Profile Clone"
+                        else -> "PIN-Locked App Launcher"
+                    },
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -859,7 +893,11 @@ private fun SpaceListRow(
                 color = accent.copy(alpha = 0.16f)
             ) {
                 Text(
-                    text = "S${space.slotIndex}",
+                    text = when (space.spaceType) {
+                        SpaceType.WORK_CLONE -> "WORK"
+                        SpaceType.VAULT_SHORTCUT -> "VAULT"
+                        else -> "S${space.slotIndex}"
+                    },
                     style = MaterialTheme.typography.labelSmall,
                     color = accent,
                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)

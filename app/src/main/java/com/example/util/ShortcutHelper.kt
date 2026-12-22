@@ -51,7 +51,7 @@ object ShortcutHelper {
             putExtra(EXTRA_SHORTCUT_SPACE_ID, space.id)
         }
 
-        val iconBitmap = buildShortcutBitmap(space)
+        val iconBitmap = buildShortcutBitmap(context, space)
         val shortcut = ShortcutInfoCompat.Builder(context, "dualvault_space_${space.id}")
             .setShortLabel(space.name.take(25))
             .setLongLabel(space.name.take(30))
@@ -62,10 +62,27 @@ object ShortcutHelper {
         return ShortcutManagerCompat.requestPinShortcut(context, shortcut, null)
     }
 
-    private fun buildShortcutBitmap(space: ClonedSpace): Bitmap {
+    private fun buildShortcutBitmap(context: Context, space: ClonedSpace): Bitmap {
         val size = 192
         val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
+
+        val pkg = space.packageName
+        if (space.customIconPath.isNullOrEmpty() && space.disguiseIconKey == "app_real" && !pkg.isNullOrBlank()) {
+            val drawable = InstalledAppsHelper.loadAppIconDrawable(context, pkg, space.workUserSerial)
+            if (drawable != null) {
+                val appBmp = InstalledAppsHelper.drawableToBitmap(drawable, size)
+                val clipPath = Path().apply {
+                    addRoundRect(RectF(0f, 0f, size.toFloat(), size.toFloat()), 42f, 42f, Path.Direction.CW)
+                }
+                canvas.save()
+                canvas.clipPath(clipPath)
+                canvas.drawBitmap(appBmp, 0f, 0f, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+                canvas.restore()
+                appBmp.recycle()
+                return bitmap
+            }
+        }
 
         val customPath = space.customIconPath
         if (!customPath.isNullOrEmpty()) {

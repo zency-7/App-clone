@@ -1,18 +1,23 @@
 package com.example.data
 
 import androidx.room.Entity
-import androidx.room.Index
 import androidx.room.PrimaryKey
 
-@Entity(
-    tableName = "cloned_spaces",
-    indices = [Index(value = ["slotIndex"], unique = true)]
-)
+object SpaceType {
+    const val WEB_CLONE = "WEB_CLONE"
+    const val WORK_CLONE = "WORK_CLONE"
+    const val VAULT_SHORTCUT = "VAULT_SHORTCUT"
+}
+
+@Entity(tableName = "cloned_spaces")
 data class ClonedSpace(
     @PrimaryKey(autoGenerate = true) val id: Long = 0L,
-    val slotIndex: Int,
+    val slotIndex: Int = 0, // 1..12 for WEB_CLONE, 0 for WORK_CLONE / VAULT_SHORTCUT
+    val spaceType: String = SpaceType.WEB_CLONE,
+    val packageName: String? = null,
+    val workUserSerial: Long? = null,
     val name: String,
-    val url: String,
+    val url: String = "",
     val templateKey: String? = null,
     val category: String = SpaceCategory.CUSTOM.label,
     val disguiseIconKey: String = "shield",

@@ -70,6 +70,7 @@ import com.example.R
 import com.example.data.ClonedSpace
 import com.example.data.SpaceCatalog
 import com.example.data.SpaceCategory
+import com.example.data.SpaceType
 import com.example.ui.ConfigureSheetState
 import kotlinx.coroutines.launch
 
@@ -82,6 +83,9 @@ fun ConfigureSpaceSheet(
     onDismiss: () -> Unit,
     onSave: (
         editingSpace: ClonedSpace?,
+        spaceType: String,
+        packageName: String?,
+        workUserSerial: Long?,
         templateKey: String?,
         name: String,
         url: String,
@@ -111,6 +115,7 @@ fun ConfigureSpaceSheet(
 
     val accentColor = Color(accentHex)
     val isEdit = state.editingSpace != null
+    val isWebSpace = state.spaceType == SpaceType.WEB_CLONE
 
     val photoPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -159,15 +164,27 @@ fun ConfigureSpaceSheet(
                         accentColor = accentColor,
                         contentDescription = stringResource(R.string.cd_space_icon),
                         size = 48.dp,
-                        cornerRadius = 14.dp
+                        cornerRadius = 14.dp,
+                        packageName = state.packageName,
+                        workUserSerial = state.workUserSerial
                     )
                     Column {
                         Text(
-                            text = if (isEdit) "Edit & Disguise" else "New Isolated Space",
+                            text = when {
+                                isEdit -> "Edit & Disguise"
+                                state.spaceType == SpaceType.WORK_CLONE -> "Add Work Profile Clone"
+                                state.spaceType == SpaceType.VAULT_SHORTCUT -> "Add Vault App"
+                                else -> "New Isolated Web Clone"
+                            },
                             style = MaterialTheme.typography.titleLarge
                         )
                         Text(
-                            text = if (isEdit) "Slot S${state.editingSpace?.slotIndex}" else "Dedicated cookies & session",
+                            text = when {
+                                isEdit && isWebSpace -> "Slot S${state.editingSpace?.slotIndex}"
+                                state.spaceType == SpaceType.WORK_CLONE -> "Real OS-isolated Work copy"
+                                state.spaceType == SpaceType.VAULT_SHORTCUT -> "PIN-locked app launcher"
+                                else -> "Dedicated cookies & session"
+                            },
                             style = MaterialTheme.typography.labelMedium,
                             color = accentColor
                         )
@@ -208,26 +225,28 @@ fun ConfigureSpaceSheet(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // Target URL
-            OutlinedTextField(
-                value = url,
-                onValueChange = {
-                    url = it
-                    errorMsg = null
-                },
-                label = { Text("Website URL") },
-                placeholder = { Text("https://web.whatsapp.com") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("space_url_input"),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = accentColor,
-                    focusedLabelColor = accentColor,
-                    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
+            // Target URL (only for isolated web clones)
+            if (isWebSpace) {
+                OutlinedTextField(
+                    value = url,
+                    onValueChange = {
+                        url = it
+                        errorMsg = null
+                    },
+                    label = { Text("Website URL") },
+                    placeholder = { Text("https://web.whatsapp.com") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("space_url_input"),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = accentColor,
+                        focusedLabelColor = accentColor,
+                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
+                    )
                 )
-            )
+            }
 
             Spacer(modifier = Modifier.height(16.dp))
 
@@ -340,6 +359,50 @@ fun ConfigureSpaceSheet(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 contentPadding = PaddingValues(end = 8.dp)
             ) {
+                if (!state.packageName.isNullOrBlank()) {
+                    item {
+                        val isSelected = iconKey == "app_real" && customIconPath == null
+                        Surface(
+                            onClick = {
+                                iconKey = "app_real"
+                                customIconPath = null
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (isSelected) accentColor.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceContainerHigh,
+                            modifier = Modifier.border(
+                                width = 1.dp,
+                                color = if (isSelected) accentColor else MaterialTheme.colorScheme.outlineVariant,
+                                shape = RoundedCornerShape(14.dp)
+                            )
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                                    .size(width = 56.dp, height = 46.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                SpaceIconBadge(
+                                    iconKey = "app_real",
+                                    customIconPath = null,
+                                    accentColor = accentColor,
+                                    contentDescription = "App icon",
+                                    size = 24.dp,
+                                    cornerRadius = 6.dp,
+                                    packageName = state.packageName,
+                                    workUserSerial = state.workUserSerial
+                                )
+                                Spacer(modifier = Modifier.height(3.dp))
+                                Text(
+                                    text = "Original",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (isSelected) accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
                 items(SpaceCatalog.iconOptions) { option ->
                     val isSelected = iconKey == option.key && customIconPath == null
                     Surface(
@@ -386,14 +449,16 @@ fun ConfigureSpaceSheet(
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Spacer(modifier = Modifier.height(8.dp))
 
-            SheetToggleRow(
-                icon = Icons.Rounded.DesktopWindows,
-                title = "Desktop Mode",
-                subtitle = "Recommended for WhatsApp Web & Discord",
-                checked = isDesktopMode,
-                accentColor = accentColor,
-                onCheckedChange = { isDesktopMode = it }
-            )
+            if (isWebSpace) {
+                SheetToggleRow(
+                    icon = Icons.Rounded.DesktopWindows,
+                    title = "Desktop Mode",
+                    subtitle = "Recommended for WhatsApp Web & Discord",
+                    checked = isDesktopMode,
+                    accentColor = accentColor,
+                    onCheckedChange = { isDesktopMode = it }
+                )
+            }
 
             SheetToggleRow(
                 icon = Icons.Rounded.Lock,
@@ -443,6 +508,9 @@ fun ConfigureSpaceSheet(
                 onClick = {
                     onSave(
                         state.editingSpace,
+                        state.spaceType,
+                        state.packageName,
+                        state.workUserSerial,
                         state.templateKey,
                         name,
                         url,

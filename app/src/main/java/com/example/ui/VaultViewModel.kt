@@ -12,7 +12,11 @@ import com.example.data.PinVerifyResult
 import com.example.data.SecuritySettings
 import com.example.data.SpaceCategory
 import com.example.data.SpaceTemplate
+import com.example.data.SpaceType
+import com.example.util.InstalledAppInfo
+import com.example.util.InstalledAppsHelper
 import com.example.util.ShortcutHelper
+import com.example.util.WorkProfileStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,19 +31,18 @@ import kotlinx.coroutines.withContext
 
 enum class VaultTab(val label: String) {
     SPACES("Spaces"),
-    CATALOG("Catalog"),
+    PHONE_APPS("Apps"),
+    CATALOG("Web"),
     SECURITY("Security")
 }
 
 enum class SpaceFilter(val label: String) {
     ALL("All"),
+    WEB_CLONES("Web Clones"),
+    WORK_CLONES("Work Clones"),
+    VAULT_APPS("Vault Apps"),
     PINNED("Pinned"),
-    LOCKED("Locked"),
-    MESSAGING("Messaging"),
-    SOCIAL("Social"),
-    WORK("Work"),
-    MEDIA("Media"),
-    CUSTOM("Custom")
+    LOCKED("Locked")
 }
 
 sealed interface PinModalMode {
@@ -52,6 +55,9 @@ sealed interface PinModalMode {
 
 data class ConfigureSheetState(
     val editingSpace: ClonedSpace? = null,
+    val spaceType: String = SpaceType.WEB_CLONE,
+    val packageName: String? = null,
+    val workUserSerial: Long? = null,
     val templateKey: String? = null,
     val initialName: String = "",
     val initialUrl: String = "",
@@ -67,12 +73,20 @@ data class ConfigureSheetState(
 sealed interface VaultEvent {
     data class ShowMessage(val message: String) : VaultEvent
     data class LaunchIsolatedSpace(val space: ClonedSpace, val flagSecure: Boolean) : VaultEvent
+    data class LaunchInstalledApp(val packageName: String, val workUserSerial: Long?) : VaultEvent
     data class PinShortcut(val space: ClonedSpace) : VaultEvent
+    data object RequestWorkProfileProvision : VaultEvent
+    data class OpenPlayStore(val packageName: String) : VaultEvent
 }
 
 data class VaultUiState(
     val spaces: List<ClonedSpace> = emptyList(),
     val filteredSpaces: List<ClonedSpace> = emptyList(),
+    val webCloneCount: Int = 0,
+    val workCloneCount: Int = 0,
+    val installedApps: List<InstalledAppInfo> = emptyList(),
+    val isLoadingInstalledApps: Boolean = false,
+    val workProfileStatus: WorkProfileStatus = WorkProfileStatus.UNAVAILABLE,
     val security: SecuritySettings = SecuritySettings(),
     val isVaultUnlocked: Boolean = false,
     val isInitialCheckDone: Boolean = false,
@@ -89,6 +103,9 @@ data class VaultUiState(
 )
 
 private data class LocalTransientState(
+    val installedApps: List<InstalledAppInfo> = emptyList(),
+    val isLoadingInstalledApps: Boolean = false,
+    val workProfileStatus: WorkProfileStatus = WorkProfileStatus.UNAVAILABLE,
     val isVaultUnlocked: Boolean = false,
     val isInitialCheckDone: Boolean = false,
     val searchQuery: String = "",
@@ -123,6 +140,11 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         VaultUiState(
             spaces = spaces,
             filteredSpaces = filtered,
+            webCloneCount = spaces.count { it.spaceType == SpaceType.WEB_CLONE },
+            workCloneCount = spaces.count { it.spaceType == SpaceType.WORK_CLONE },
+            installedApps = local.installedApps,
+            isLoadingInstalledApps = local.isLoadingInstalledApps,
+            workProfileStatus = local.workProfileStatus,
             security = security,
             isVaultUnlocked = local.isVaultUnlocked || !security.pinEnabled,
             isInitialCheckDone = local.isInitialCheckDone,
@@ -162,10 +184,32 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
             }
             consumePendingShortcutIfReady()
         }
+        refreshInstalledApps()
+    }
+
+    fun refreshInstalledApps() {
+        viewModelScope.launch {
+            transient.update { it.copy(isLoadingInstalledApps = true) }
+            val result = withContext(Dispatchers.IO) {
+                val status = InstalledAppsHelper.getWorkProfileStatus(app)
+                val list = InstalledAppsHelper.loadInstalledApps(app)
+                status to list
+            }
+            transient.update {
+                it.copy(
+                    workProfileStatus = result.first,
+                    installedApps = result.second,
+                    isLoadingInstalledApps = false
+                )
+            }
+        }
     }
 
     fun selectTab(tab: VaultTab) {
         transient.update { it.copy(activeTab = tab) }
+        if (tab == VaultTab.PHONE_APPS && transient.value.installedApps.isEmpty()) {
+            refreshInstalledApps()
+        }
     }
 
     fun setSearchActive(active: Boolean) {
@@ -202,6 +246,7 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun onAppForegrounded() {
+        refreshInstalledApps()
         viewModelScope.launch {
             val settings = securityRepository.getSettings()
             if (!settings.pinEnabled) {
@@ -286,17 +331,70 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
 
     private suspend fun launchSpaceConfirmed(space: ClonedSpace, flagSecure: Boolean) {
         spaceRepository.recordLaunchAndConsumeClearFlag(space.id)
-        _events.emit(VaultEvent.LaunchIsolatedSpace(space, flagSecure))
+        if (space.spaceType == SpaceType.WEB_CLONE) {
+            _events.emit(VaultEvent.LaunchIsolatedSpace(space, flagSecure))
+        } else {
+            val pkg = space.packageName.orEmpty()
+            _events.emit(VaultEvent.LaunchInstalledApp(pkg, space.workUserSerial))
+        }
+    }
+
+    fun requestWorkProfileProvision() {
+        viewModelScope.launch {
+            _events.emit(VaultEvent.RequestWorkProfileProvision)
+        }
+    }
+
+    fun openPlayStoreForApp(appInfo: InstalledAppInfo) {
+        viewModelScope.launch {
+            _events.emit(VaultEvent.OpenPlayStore(appInfo.packageName))
+        }
+    }
+
+    fun openAddWorkCloneSheet(appInfo: InstalledAppInfo) {
+        transient.update {
+            it.copy(
+                configureSheet = ConfigureSheetState(
+                    spaceType = SpaceType.WORK_CLONE,
+                    packageName = appInfo.packageName,
+                    workUserSerial = appInfo.workUserSerial,
+                    initialName = "${appInfo.label} (Work)".take(30),
+                    initialCategory = SpaceCategory.WORK.label,
+                    initialIconKey = "app_real",
+                    initialAccentHex = 0xFF34D399
+                )
+            )
+        }
+    }
+
+    fun openAddVaultShortcutSheet(appInfo: InstalledAppInfo) {
+        transient.update {
+            it.copy(
+                configureSheet = ConfigureSheetState(
+                    spaceType = SpaceType.VAULT_SHORTCUT,
+                    packageName = appInfo.packageName,
+                    initialName = appInfo.label.take(30),
+                    initialCategory = appInfo.matchedTemplate?.category?.label ?: SpaceCategory.CUSTOM.label,
+                    initialIconKey = "app_real",
+                    initialAccentHex = appInfo.matchedTemplate?.accentHex ?: 0xFF60A5FA
+                )
+            )
+        }
+    }
+
+    fun openCreateWebCloneFromApp(appInfo: InstalledAppInfo) {
+        val template = appInfo.matchedTemplate ?: return
+        openCreateFromTemplate(template)
     }
 
     fun openCreateCustomSheet() {
         viewModelScope.launch {
             if (spaceRepository.findNextAvailableSlot() == null) {
-                _events.emit(VaultEvent.ShowMessage("All 12 isolated slots are full. Delete a space first."))
+                _events.emit(VaultEvent.ShowMessage("All 12 isolated web slots are full. Delete a web clone first."))
                 return@launch
             }
             transient.update {
-                it.copy(configureSheet = ConfigureSheetState())
+                it.copy(configureSheet = ConfigureSheetState(spaceType = SpaceType.WEB_CLONE))
             }
         }
     }
@@ -304,12 +402,13 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
     fun openCreateFromTemplate(template: SpaceTemplate) {
         viewModelScope.launch {
             if (spaceRepository.findNextAvailableSlot() == null) {
-                _events.emit(VaultEvent.ShowMessage("All 12 isolated slots are full. Delete a space first."))
+                _events.emit(VaultEvent.ShowMessage("All 12 isolated web slots are full. Delete a web clone first."))
                 return@launch
             }
             transient.update {
                 it.copy(
                     configureSheet = ConfigureSheetState(
+                        spaceType = SpaceType.WEB_CLONE,
                         templateKey = template.key,
                         initialName = template.name,
                         initialUrl = template.url,
@@ -329,6 +428,9 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
             it.copy(
                 configureSheet = ConfigureSheetState(
                     editingSpace = space,
+                    spaceType = space.spaceType,
+                    packageName = space.packageName,
+                    workUserSerial = space.workUserSerial,
                     templateKey = space.templateKey,
                     initialName = space.name,
                     initialUrl = space.url,
@@ -353,6 +455,9 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
 
     fun saveConfiguredSpace(
         editingSpace: ClonedSpace?,
+        spaceType: String,
+        packageName: String?,
+        workUserSerial: Long?,
         templateKey: String?,
         name: String,
         url: String,
@@ -370,19 +475,7 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
                 onValidationError("Set a master Vault PIN in Security before locking individual spaces.")
                 return@launch
             }
-            val result = if (editingSpace == null) {
-                spaceRepository.createSpace(
-                    name = name,
-                    url = url,
-                    templateKey = templateKey,
-                    category = category,
-                    disguiseIconKey = iconKey,
-                    customIconPath = customIconPath,
-                    accentHex = accentHex,
-                    isDesktopMode = isDesktopMode,
-                    isLocked = isLocked
-                )
-            } else {
+            val result = if (editingSpace != null) {
                 spaceRepository.updateSpace(
                     editingSpace.copy(
                         name = name,
@@ -395,11 +488,40 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
                         isLocked = isLocked
                     )
                 )
+            } else if (spaceType == SpaceType.WEB_CLONE) {
+                spaceRepository.createWebSpace(
+                    name = name,
+                    url = url,
+                    templateKey = templateKey,
+                    category = category,
+                    disguiseIconKey = iconKey,
+                    customIconPath = customIconPath,
+                    accentHex = accentHex,
+                    isDesktopMode = isDesktopMode,
+                    isLocked = isLocked
+                )
+            } else {
+                spaceRepository.createAppSpace(
+                    name = name,
+                    packageName = packageName.orEmpty(),
+                    isWorkClone = spaceType == SpaceType.WORK_CLONE,
+                    workUserSerial = workUserSerial,
+                    category = category,
+                    disguiseIconKey = iconKey,
+                    customIconPath = customIconPath,
+                    accentHex = accentHex,
+                    isLocked = isLocked
+                )
             }
 
             result.onSuccess { saved ->
                 transient.update { it.copy(configureSheet = null, activeTab = VaultTab.SPACES) }
-                val verb = if (editingSpace == null) "Created in Slot S${saved.slotIndex}" else "Updated ${saved.name}"
+                val verb = when {
+                    editingSpace != null -> "Updated ${saved.name}"
+                    saved.spaceType == SpaceType.WEB_CLONE -> "Web clone created in Slot S${saved.slotIndex}"
+                    saved.spaceType == SpaceType.WORK_CLONE -> "Work clone added: ${saved.name}"
+                    else -> "Added Vault App: ${saved.name}"
+                }
                 _events.emit(VaultEvent.ShowMessage(verb))
                 if (pinShortcutAfter) {
                     _events.emit(VaultEvent.PinShortcut(saved))
@@ -431,7 +553,10 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         transient.update { it.copy(pendingSpaceToDelete = null) }
         viewModelScope.launch {
             spaceRepository.deleteSpace(target)
-            _events.emit(VaultEvent.ShowMessage("Deleted \"${target.name}\" and freed Slot S${target.slotIndex}."))
+            val detail = if (target.spaceType == SpaceType.WEB_CLONE) {
+                " and freed Slot S${target.slotIndex}"
+            } else ""
+            _events.emit(VaultEvent.ShowMessage("Removed \"${target.name}\"$detail."))
         }
     }
 
@@ -456,7 +581,7 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         transient.update { it.copy(showWipeAllConfirm = false) }
         viewModelScope.launch {
             spaceRepository.markAllClearDataPending()
-            _events.emit(VaultEvent.ShowMessage("All cloned sessions queued to wipe on next open."))
+            _events.emit(VaultEvent.ShowMessage("All web clone sessions queued to wipe on next open."))
         }
     }
 
@@ -475,7 +600,7 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
 
     fun dismissPinModal() {
         val current = transient.value.pinModal
-        if (current is PinModalMode.UnlockVault) return // Cannot dismiss vault lock
+        if (current is PinModalMode.UnlockVault) return
         transient.update { it.copy(pinModal = null) }
     }
 
@@ -544,19 +669,18 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         return spaces.filter { space ->
             val matchesFilter = when (filter) {
                 SpaceFilter.ALL -> true
+                SpaceFilter.WEB_CLONES -> space.spaceType == SpaceType.WEB_CLONE
+                SpaceFilter.WORK_CLONES -> space.spaceType == SpaceType.WORK_CLONE
+                SpaceFilter.VAULT_APPS -> space.spaceType == SpaceType.VAULT_SHORTCUT
                 SpaceFilter.PINNED -> space.isPinnedFavorite
                 SpaceFilter.LOCKED -> space.isLocked
-                SpaceFilter.MESSAGING -> space.category.equals(SpaceCategory.MESSAGING.label, ignoreCase = true)
-                SpaceFilter.SOCIAL -> space.category.equals(SpaceCategory.SOCIAL.label, ignoreCase = true)
-                SpaceFilter.WORK -> space.category.equals(SpaceCategory.WORK.label, ignoreCase = true)
-                SpaceFilter.MEDIA -> space.category.equals(SpaceCategory.MEDIA.label, ignoreCase = true)
-                SpaceFilter.CUSTOM -> space.category.equals(SpaceCategory.CUSTOM.label, ignoreCase = true)
             }
             val matchesQuery = q.isEmpty() ||
                 space.name.lowercase().contains(q) ||
                 space.url.lowercase().contains(q) ||
+                space.packageName.orEmpty().lowercase().contains(q) ||
                 space.category.lowercase().contains(q) ||
-                "s${space.slotIndex}".contains(q)
+                (space.slotIndex > 0 && "s${space.slotIndex}".contains(q))
             matchesFilter && matchesQuery
         }
     }

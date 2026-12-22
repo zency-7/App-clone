@@ -16,8 +16,8 @@ interface ClonedSpaceDao {
     @Query("SELECT * FROM cloned_spaces WHERE id = :id LIMIT 1")
     suspend fun getById(id: Long): ClonedSpace?
 
-    @Query("SELECT slotIndex FROM cloned_spaces")
-    suspend fun getUsedSlotIndices(): List<Int>
+    @Query("SELECT slotIndex FROM cloned_spaces WHERE spaceType = 'WEB_CLONE' AND slotIndex > 0")
+    suspend fun getUsedWebSlotIndices(): List<Int>
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(space: ClonedSpace): Long
@@ -31,9 +31,9 @@ interface ClonedSpaceDao {
     @Query("UPDATE cloned_spaces SET launchCount = launchCount + 1, lastOpenedAt = :timestamp, pendingClearData = 0 WHERE id = :id")
     suspend fun recordLaunchAndConsumeClearFlag(id: Long, timestamp: Long)
 
-    @Query("UPDATE cloned_spaces SET pendingClearData = 1 WHERE id = :id")
+    @Query("UPDATE cloned_spaces SET pendingClearData = 1 WHERE id = :id AND spaceType = 'WEB_CLONE'")
     suspend fun markClearDataPending(id: Long)
 
-    @Query("UPDATE cloned_spaces SET pendingClearData = 1")
+    @Query("UPDATE cloned_spaces SET pendingClearData = 1 WHERE spaceType = 'WEB_CLONE'")
     suspend fun markAllClearDataPending()
 }

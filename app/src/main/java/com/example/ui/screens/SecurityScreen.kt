@@ -68,7 +68,8 @@ fun SecurityScreen(
     onWipeAllSessions: () -> Unit
 ) {
     val pinArmed = state.security.pinEnabled
-    val slotMap = state.spaces.associateBy { it.slotIndex }
+    val webSpaces = state.spaces.filter { it.spaceType == com.example.data.SpaceType.WEB_CLONE && it.slotIndex > 0 }
+    val slotMap = webSpaces.associateBy { it.slotIndex }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -258,7 +259,7 @@ fun SecurityScreen(
 
         // 12-Slot Process Isolation Monitor
         item {
-            SecuritySectionCard(title = "Isolated Process Slots (${state.spaces.size} / ${state.maxSlots})") {
+            SecuritySectionCard(title = "Isolated Web Slots (${webSpaces.size} / ${state.maxSlots})") {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -293,15 +294,15 @@ fun SecurityScreen(
                 }
                 Spacer(modifier = Modifier.height(10.dp))
                 Text(
-                    text = "Each slot runs in its own Android process with dedicated cookies, cache, and LocalStorage.",
+                    text = "Each web slot runs in its own Android process with dedicated cookies, cache, and LocalStorage. Work Profile clones are managed separately by Android.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
-                if (state.spaces.isNotEmpty()) {
+                if (webSpaces.isNotEmpty()) {
                     Spacer(modifier = Modifier.height(10.dp))
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    state.spaces.sortedBy { it.slotIndex }.forEach { space ->
+                    webSpaces.sortedBy { it.slotIndex }.forEach { space ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()

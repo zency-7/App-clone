@@ -32,10 +32,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -73,9 +77,11 @@ import com.example.ui.VaultViewModel
 import com.example.ui.components.ConfigureSpaceSheet
 import com.example.ui.components.PinLockOverlay
 import com.example.ui.screens.CatalogScreen
+import com.example.ui.screens.PhoneAppsScreen
 import com.example.ui.screens.SecurityScreen
 import com.example.ui.screens.SpacesScreen
 import com.example.ui.theme.DualVaultTheme
+import com.example.util.InstalledAppsHelper
 import com.example.util.ShortcutHelper
 
 class MainActivity : ComponentActivity() {
@@ -132,6 +138,27 @@ class MainActivity : ComponentActivity() {
                                     space = event.space,
                                     flagSecure = event.flagSecure
                                 )
+                            }
+                            is VaultEvent.LaunchInstalledApp -> {
+                                val launched = InstalledAppsHelper.launchInstalledApp(
+                                    context = context,
+                                    packageName = event.packageName,
+                                    workUserSerial = event.workUserSerial
+                                )
+                                if (!launched) {
+                                    snackbarHostState.showSnackbar("App could not be opened. It may have been uninstalled.")
+                                }
+                            }
+                            is VaultEvent.RequestWorkProfileProvision -> {
+                                val intent = InstalledAppsHelper.buildProvisionWorkProfileIntent(context)
+                                runCatching {
+                                    context.startActivity(intent)
+                                }.onFailure {
+                                    snackbarHostState.showSnackbar("Work Profile provisioning is not available on this device.")
+                                }
+                            }
+                            is VaultEvent.OpenPlayStore -> {
+                                InstalledAppsHelper.openPlayStoreForApp(context, event.packageName)
                             }
                             is VaultEvent.PinShortcut -> {
                                 val ok = ShortcutHelper.pinSpaceShortcut(context, event.space)
@@ -240,14 +267,14 @@ private fun DualVaultShell(
                 floatingActionButton = {
                     if (state.activeTab == VaultTab.SPACES) {
                         ExtendedFloatingActionButton(
-                            onClick = { viewModel.selectTab(VaultTab.CATALOG) },
+                            onClick = { viewModel.selectTab(VaultTab.PHONE_APPS) },
                             icon = {
                                 Icon(
                                     imageVector = Icons.Rounded.Add,
                                     contentDescription = null
                                 )
                             },
-                            text = { Text(stringResource(R.string.action_clone_space)) },
+                            text = { Text("Add App") },
                             containerColor = MaterialTheme.colorScheme.primary,
                             contentColor = MaterialTheme.colorScheme.onPrimary,
                             shape = RoundedCornerShape(18.dp),
@@ -308,10 +335,22 @@ private fun DualVaultShell(
                                 onClearSession = viewModel::promptClearSession,
                                 onDeleteSpace = viewModel::promptDeleteSpace,
                                 onQuickTemplate = viewModel::openCreateFromTemplate,
-                                onCreateCustom = viewModel::openCreateCustomSheet
+                                onCreateCustom = viewModel::openCreateCustomSheet,
+                                onBrowsePhoneApps = { viewModel.selectTab(VaultTab.PHONE_APPS) }
+                            )
+                            VaultTab.PHONE_APPS -> PhoneAppsScreen(
+                                apps = state.installedApps,
+                                isLoading = state.isLoadingInstalledApps,
+                                workProfileStatus = state.workProfileStatus,
+                                onRefresh = viewModel::refreshInstalledApps,
+                                onActivateWorkProfile = viewModel::requestWorkProfileProvision,
+                                onAddWorkClone = viewModel::openAddWorkCloneSheet,
+                                onCreateWebClone = viewModel::openCreateWebCloneFromApp,
+                                onAddVaultShortcut = viewModel::openAddVaultShortcutSheet,
+                                onOpenInPlayStore = viewModel::openPlayStoreForApp
                             )
                             VaultTab.CATALOG -> CatalogScreen(
-                                usedSlots = state.spaces.size,
+                                usedSlots = state.webCloneCount,
                                 maxSlots = state.maxSlots,
                                 onSelectTemplate = viewModel::openCreateFromTemplate,
                                 onCreateCustom = viewModel::openCreateCustomSheet
@@ -427,7 +466,8 @@ private fun DualVaultShell(
 private fun TabIcon(tab: VaultTab, selected: Boolean) {
     val icon = when (tab) {
         VaultTab.SPACES -> if (selected) Icons.Rounded.GridView else Icons.Outlined.GridView
-        VaultTab.CATALOG -> if (selected) Icons.Rounded.Apps else Icons.Outlined.Apps
+        VaultTab.PHONE_APPS -> if (selected) Icons.Rounded.PhoneAndroid else Icons.Outlined.PhoneAndroid
+        VaultTab.CATALOG -> if (selected) Icons.Rounded.Language else Icons.Outlined.Language
         VaultTab.SECURITY -> if (selected) Icons.Rounded.Shield else Icons.Outlined.Shield
     }
     Icon(imageVector = icon, contentDescription = tab.label)

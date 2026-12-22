@@ -7,7 +7,7 @@ import androidx.room.RoomDatabase
 
 @Database(
     entities = [ClonedSpace::class],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class DualVaultDatabase : RoomDatabase() {
